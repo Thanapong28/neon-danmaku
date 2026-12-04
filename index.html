@@ -377,7 +377,10 @@
           <div class="summary-item"><span>STAGE</span><strong id="finalStage">1</strong></div>
           <div class="summary-item"><span>GRAZE</span><strong id="finalGraze">0</strong></div>
         </div>
-        <button id="retryBtn" class="primary-btn">PLAY AGAIN</button>
+        <div style="display:flex; gap:12px;">
+          <button id="retryBtn" class="primary-btn">PLAY AGAIN</button>
+          <button id="menuBtn" class="mini-btn" style="padding:12px 18px; font-size:14px;">CHANGE MODE</button>
+        </div>
       </div>
     </div>
 
@@ -463,10 +466,10 @@
 
       // Difficulty Configs
       const DIFFICULTIES = {
-        easy:    { name: 'EASY',    bulletSpeed: 0.78, bulletDensity: 0.72, enemyHp: 0.8,  scoreMult: 0.8 },
-        normal:  { name: 'NORMAL',  bulletSpeed: 1.0,  bulletDensity: 1.0,  enemyHp: 1.0,  scoreMult: 1.0 },
-        hard:    { name: 'HARD',    bulletSpeed: 1.2,  bulletDensity: 1.35, enemyHp: 1.2,  scoreMult: 1.4 },
-        lunatic: { name: 'LUNATIC', bulletSpeed: 1.38, bulletDensity: 1.75, enemyHp: 1.4,  scoreMult: 2.0 },
+        easy:    { name: 'EASY',    lives: 5, bombs: 4, bulletSpeed: 0.60, bulletDensity: 0.55, enemyHp: 0.72, hitbox: 2.5, invuln: 180, scoreMult: 0.8 },
+        normal:  { name: 'NORMAL',  lives: 4, bombs: 3, bulletSpeed: 0.85, bulletDensity: 0.85, enemyHp: 0.95, hitbox: 3.0, invuln: 150, scoreMult: 1.0 },
+        hard:    { name: 'HARD',    lives: 3, bombs: 3, bulletSpeed: 1.12, bulletDensity: 1.30, enemyHp: 1.20, hitbox: 3.5, invuln: 130, scoreMult: 1.4 },
+        lunatic: { name: 'LUNATIC', lives: 3, bombs: 2, bulletSpeed: 1.35, bulletDensity: 1.75, enemyHp: 1.45, hitbox: 3.8, invuln: 110, scoreMult: 2.0 },
       };
 
       let selectedDiff = 'normal';
@@ -665,15 +668,16 @@
       };
 
       function createPlayer() {
+        const d = DIFFICULTIES[selectedDiff];
         return {
           x: W / 2,
           y: H - 85,
-          hitboxRadius: 3.5,
+          hitboxRadius: d.hitbox,
           grazeRadius: 22,
           speed: 4.5,
           focusSpeed: 2.0,
-          lives: 3,
-          bombs: 3,
+          lives: d.lives,
+          bombs: d.bombs,
           power: 0, // 0..100 (Lv1:0-24, Lv2:25-54, Lv3:55-89, Lv4:90-100)
           invuln: 0,
           fireCooldown: 0,
@@ -746,6 +750,11 @@
 
       document.getElementById('startBtn').addEventListener('click', startGame);
       document.getElementById('retryBtn').addEventListener('click', startGame);
+      document.getElementById('menuBtn').addEventListener('click', () => {
+        state.mode = 'menu';
+        gameOverOverlay.classList.add('hidden');
+        startOverlay.classList.remove('hidden');
+      });
       document.getElementById('resumeBtn').addEventListener('click', togglePause);
       document.getElementById('restartPauseBtn').addEventListener('click', startGame);
 
@@ -1197,15 +1206,17 @@
         // Clear nearby bullets for fair recovery
         state.enemyBullets = state.enemyBullets.filter((b) => {
           const distSq = (b.x - p.x) ** 2 + (b.y - p.y) ** 2;
-          return distSq > 140 * 140;
+          return distSq > 200 * 200;
         });
 
         if (p.lives <= 0) {
           triggerGameOver();
         } else {
-          p.invuln = 140;
-          p.x = W / 2;
-          p.y = H - 85;
+          p.invuln = DIFFICULTIES[selectedDiff].invuln;
+          if (!mouseState.active) {
+            p.x = W / 2;
+            p.y = H - 85;
+          }
         }
         syncUI();
       }
@@ -1414,21 +1425,22 @@
         ctx.closePath();
         ctx.fill();
 
-        // Focus mode: visible true hitbox + rotating ring
+        // Always show subtle true hitbox core so player knows exact hit area
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = p.focus ? '#ff2a85' : 'rgba(255, 42, 133, 0.85)';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = p.focus ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.hitboxRadius + (p.focus ? 1 : 0.4), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Focus mode: graze ring
         if (p.focus) {
-          ctx.shadowBlur = 0;
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(0, 0, p.grazeRadius, 0, Math.PI * 2);
-          ctx.stroke();
-
-          ctx.fillStyle = '#ff2a85';
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(0, 0, p.hitboxRadius + 1, 0, Math.PI * 2);
-          ctx.fill();
           ctx.stroke();
         }
         ctx.restore();
