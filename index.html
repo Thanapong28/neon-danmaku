@@ -60,6 +60,8 @@
       display: block;
       width: 100%;
       height: 100%;
+      touch-action: none;
+      cursor: crosshair;
     }
 
     .side-panel {
@@ -426,7 +428,8 @@
       </div>
 
       <div class="controls-guide">
-        <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> : เคลื่อนที่</div>
+        <div><kbd>Mouse</kbd> : เลื่อนบังคับยาน (คลิกซ้าย = Focus / คลิกขวา = Bomb)</div>
+        <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> : เคลื่อนที่ด้วยคีย์บอร์ด</div>
         <div><kbd>Shift</kbd> : Focus (เดินช้า + ยิงรวมศูนย์)</div>
         <div><kbd>Z</kbd> / <kbd>Space</kbd> : ยิง (เปิด Auto ไว้ได้)</div>
         <div><kbd>X</kbd> / <kbd>E</kbd> : ปล่อย Bomb ล้างกระสุน</div>
@@ -565,6 +568,47 @@
       // Input Handling
       const keys = {};
       let autoFire = true;
+      const mouseState = {
+        active: false,
+        x: W / 2,
+        y: H - 85,
+        leftDown: false,
+      };
+
+      function updatePointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = W / rect.width;
+        const scaleY = H / rect.height;
+        mouseState.x = (e.clientX - rect.left) * scaleX;
+        mouseState.y = (e.clientY - rect.top) * scaleY;
+      }
+
+      canvas.addEventListener('pointermove', (e) => {
+        updatePointerPos(e);
+        if (state.mode === 'playing') {
+          mouseState.active = true;
+        }
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        updatePointerPos(e);
+        if (e.button === 0) {
+          mouseState.leftDown = true;
+          if (state.mode === 'playing') {
+            mouseState.active = true;
+          }
+        } else if (e.button === 2 && state.mode === 'playing') {
+          triggerBomb();
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (e.button === 0) {
+          mouseState.leftDown = false;
+        }
+      });
+
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
       window.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
@@ -572,6 +616,10 @@
           e.preventDefault();
         }
         keys[k] = true;
+
+        if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+          mouseState.active = false;
+        }
 
         if (k === 'm') {
           toggleMute();
@@ -883,30 +931,35 @@
 
       function updatePlayer() {
         const p = state.player;
-        p.focus = Boolean(keys['shift']);
+        p.focus = Boolean(keys['shift']) || (autoFire && mouseState.leftDown);
         const spd = p.focus ? p.focusSpeed : p.speed;
 
-        let dx = 0;
-        let dy = 0;
-        if (keys['arrowleft'] || keys['a']) dx -= 1;
-        if (keys['arrowright'] || keys['d']) dx += 1;
-        if (keys['arrowup'] || keys['w']) dy -= 1;
-        if (keys['arrowdown'] || keys['s']) dy += 1;
+        if (mouseState.active) {
+          p.x = Math.max(16, Math.min(W - 16, mouseState.x));
+          p.y = Math.max(20, Math.min(H - 20, mouseState.y));
+        } else {
+          let dx = 0;
+          let dy = 0;
+          if (keys['arrowleft'] || keys['a']) dx -= 1;
+          if (keys['arrowright'] || keys['d']) dx += 1;
+          if (keys['arrowup'] || keys['w']) dy -= 1;
+          if (keys['arrowdown'] || keys['s']) dy += 1;
 
-        if (dx !== 0 && dy !== 0) {
-          const inv = 1 / Math.SQRT2;
-          dx *= inv;
-          dy *= inv;
+          if (dx !== 0 && dy !== 0) {
+            const inv = 1 / Math.SQRT2;
+            dx *= inv;
+            dy *= inv;
+          }
+
+          p.x = Math.max(16, Math.min(W - 16, p.x + dx * spd));
+          p.y = Math.max(20, Math.min(H - 20, p.y + dy * spd));
         }
-
-        p.x = Math.max(16, Math.min(W - 16, p.x + dx * spd));
-        p.y = Math.max(20, Math.min(H - 20, p.y + dy * spd));
 
         if (p.invuln > 0) p.invuln--;
 
         // Shooting
         if (p.fireCooldown > 0) p.fireCooldown--;
-        const shooting = autoFire || keys['z'] || keys[' '];
+        const shooting = autoFire || keys['z'] || keys[' '] || mouseState.leftDown;
         if (shooting && p.fireCooldown <= 0) {
           firePlayerWeapon(p);
           p.fireCooldown = 5;
